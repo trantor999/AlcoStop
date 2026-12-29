@@ -2,7 +2,7 @@
   "skill": "f578aba9.d395d380",
   "harness": "1.1",
   "name": "AlcoStop",
-  "prompt": "A simple Lock Screen and Home Screen widget that logs drinks with one tap (large and small red and white wine, pint, bottle of beer) and shows the units against the weekly recommended allowance.",
+  "prompt": "A simple Lock Screen and Home Screen widget that logs drinks with one tap (red wine, white wine, pint, bottle of beer) and shows the units against the weekly recommended allowance.",
   "look": {
     "level": 3,
     "style": "Bar tab",

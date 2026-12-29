@@ -1,14 +1,14 @@
 // AlcoStop: units of alcohol this week against the weekly guideline (UK: 14 units).
 // A unit is 10 ml of pure alcohol. Values are hundredths of a unit, so that sums stay exact.
-// "l" and "s" were wine of any kind at 12% before red and white were told apart: they stay as white.
+// A wine is a small glass: a large one is 2 taps.
 const DRINKS = [
-  { key: "r", name: "Large red", short: "Red L", mark: "L", icon: "wine", cents: 350 },            // 250 ml at 14%
-  { key: "l", name: "Large white", short: "White L", mark: "L", icon: "wine", pale: true, cents: 300 }, // 250 ml at 12%
-  { key: "p", name: "Pint", short: "Pint", icon: "pint-glass", cents: 270 },                         // 568 ml at 4.8%
-  { key: "q", name: "Small red", short: "Red S", mark: "S", icon: "wine", cents: 175 },            // 125 ml at 14%
-  { key: "s", name: "Small white", short: "White S", mark: "S", icon: "wine", pale: true, cents: 150 }, // 125 ml at 12%
-  { key: "b", name: "Bottle", short: "Bottle", icon: "beer-bottle", cents: 170 },                    // 330 ml at 5%
+  { key: "q", name: "Red wine", mark: "R", icon: "wine", cents: 175 },               // 125 ml at 14%
+  { key: "s", name: "White wine", mark: "W", icon: "wine", pale: true, cents: 150 }, // 125 ml at 12%
+  { key: "p", name: "Pint", icon: "pint-glass", cents: 270 },                        // 568 ml at 4.8%
+  { key: "b", name: "Bottle", icon: "beer-bottle", cents: 170 },                     // 330 ml at 5%
 ];
+// Large glasses logged by an earlier version (r red, l white) count as 2 small ones.
+const inGlasses = drinks => (drinks ?? "").replaceAll("r", "qq").replaceAll("l", "ss");
 const MAX_A_DAY = 40, KEEP_DAYS = 60;
 
 const settingsOf = ctx => ctx.settings ?? Object.fromEntries(Object.entries(widget.settings).map(([key, s]) => [key, s.default]));
@@ -36,7 +36,7 @@ const centsOf = drinks => [...(drinks ?? "")].reduce((sum, key) => sum + (DRINKS
 const units = (ctx, cents) => new Intl.NumberFormat(ctx.locale, { maximumFractionDigits: 1 }).format(cents / 100);
 function tally(ctx) {
   const { weekStartsOn, weeklyGoal: goal } = settingsOf(ctx), now = today(ctx);
-  const days = weekOf(now, weekStartsOn === "Sunday" ? 0 : 1).map(day => ({ day, drinks: ctx.state.log[day] ?? "", isToday: day === now }));
+  const days = weekOf(now, weekStartsOn === "Sunday" ? 0 : 1).map(day => ({ day, drinks: inGlasses(ctx.state.log[day]), isToday: day === now }));
   const all = days.map(d => d.drinks).join(""), sum = centsOf(all), left = goal * 100 - sum;
   return { days, all, goal, sum, left, canUndo: !!ctx.state.log[now], value: units(ctx, sum), verdict: units(ctx, Math.abs(left)) + (left < 0 ? " units over" : " units left") };
 }
@@ -55,12 +55,12 @@ function mats(w, o) {
 }
 
 const glass = (d, font) => Icon(d.icon, { font, style: d.pale ? "regular" : "fill", color: d.pale ? INK : AMBER });
-const key = (d, height, label, name) => Button({ action: "add", args: { drink: d.key }, label: "Add " + d.name }, HStack({ spacing: 4, maxWidth: "infinity", height, background: WELL, cornerRadius: 14 }, label));
-const grid = (height, label) => VStack({ spacing: 8 }, [DRINKS.slice(0, 3), DRINKS.slice(3)].map(pair => HStack({ spacing: 8 }, pair.map(d => key(d, height, label(d))))));
-const short = d => [glass(d, 17), d.mark ? t(d.mark, 13, "semibold", { margin: { leading: -2 } }) : null];
-const stacked = d => VStack({ spacing: 4 }, glass(d, 28), t(d.short, 13, "semibold"));
-const wide = ctx => d => [glass(d, 17), VStack({ align: "leading", spacing: 4, padding: { trailing: 4 } }, t(d.short, 13, "semibold"), t(units(ctx, d.cents), 13))];
-const tall = ctx => d => VStack({ spacing: 6 }, glass(d, 34), HStack({ spacing: 6 }, t(d.short, 15, "semibold"), t(units(ctx, d.cents), 15)));
+const key = (d, height, label, name) => Button({ action: "add", args: { drink: d.key }, label: "Add " + d.name }, HStack({ spacing: 6, maxWidth: "infinity", height, background: WELL, cornerRadius: 14 }, label));
+const grid = (height, label) => VStack({ spacing: 8 }, [DRINKS.slice(0, 2), DRINKS.slice(2)].map(pair => HStack({ spacing: 8 }, pair.map(d => key(d, height, label(d))))));
+const short = d => [glass(d, 17), d.mark ? t(d.mark, 15, "semibold", { padding: { trailing: 4 } }) : null];
+const stacked = d => VStack({ spacing: 4 }, glass(d, 28), t(d.name, 13, "semibold"));
+const wide = ctx => d => [glass(d, 17), t(d.name, 15, "semibold"), t(units(ctx, d.cents), 15, "regular", { padding: { trailing: 4 } })];
+const tall = ctx => d => VStack({ spacing: 6 }, glass(d, 34), HStack({ spacing: 6 }, t(d.name, 15, "semibold"), t(units(ctx, d.cents), 15)));
 
 const hero = w => HStack({ spacing: 12, height: 98 },
   VStack({ align: "leading", spacing: 2, ...LEFT }, t("This week", 15), number(w, 48), t("of " + w.goal + " units", 15)),
@@ -118,18 +118,18 @@ widget = {
       VStack({ maxWidth: "infinity", margin: { vertical: -4, trailing: -4 } }, grid(61, stacked)));
     if (f === "extraWide") return HStack({ ...root, spacing: 32 },
       VStack({ spacing: 0, ...FULL }, hero(w), gap, VStack(out, grid(94, tall(ctx)))),
-      VStack({ spacing: 0, ...FULL }, week(ctx, w, 64), gap, kinds(ctx, w, 26)));
+      VStack({ spacing: 0, ...FULL }, week(ctx, w, 64), gap, kinds(ctx, w, 38)));
     const big = f === "extraLarge";
-    return VStack(root, hero(w), gap, week(ctx, w, big ? 48 : 40), gap, big ? [kinds(ctx, w, 26), gap] : null, VStack(out, grid(44, wide(ctx))));
+    return VStack(root, hero(w), gap, week(ctx, w, big ? 56 : 40), gap, big ? [kinds(ctx, w, 32), gap] : null, VStack(out, grid(44, wide(ctx))));
   },
   extraWide: ctx => widget.render(ctx),
   lockScreen: {
     circular: ctx => { const w = tally(ctx); return Gauge({ value: Math.min(w.sum / 100, w.goal), max: w.goal, valueLabel: w.value, label: "Units this week", style: "circularCapacity", privacy: true }); },
-    // Room for 4 buttons: the wines are small glasses here, and 2 taps are exactly 1 large glass.
+    // The person asked to log drinks from the Lock Screen: 1 button for each drink.
     rectangular: ctx => { const w = tally(ctx); return VStack({ align: "leading", spacing: 4, ...LEFT },
       Text(w.value + " of " + w.goal + " units", { font: 15, weight: "semibold", lineLimit: 1, privacy: true }),
-      HStack({ spacing: 4 }, ["q", "s", "p", "b"].map(k => DRINKS.find(d => d.key === k)).map(d => Button({ action: "add", args: { drink: d.key }, label: "Add " + d.name },
-        HStack({ spacing: 0, width: 34, height: 32, background: "fill", cornerRadius: 8 }, Icon(d.icon, { font: d.mark ? 13 : 17, style: d.pale ? "regular" : "fill" }), d.mark ? Text(d.pale ? "W" : "R", { font: 13, weight: "semibold" }) : null))))); },
+      HStack({ spacing: 4 }, DRINKS.map(d => Button({ action: "add", args: { drink: d.key }, label: "Add " + d.name },
+        HStack({ spacing: 0, width: 34, height: 32, background: "fill", cornerRadius: 8 }, Icon(d.icon, { font: d.mark ? 13 : 17, style: d.pale ? "regular" : "fill" }), d.mark ? Text(d.mark, { font: 13, weight: "semibold" }) : null))))); },
     inline: ctx => { const w = tally(ctx); return Text(w.value + " of " + w.goal + " units", { lineLimit: 1, privacy: true }); },
   },
 };
